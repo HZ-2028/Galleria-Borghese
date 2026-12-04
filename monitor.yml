@@ -1,0 +1,62 @@
+name: Borghese monitor
+
+on:
+  schedule:
+    # 时间是 UTC。北京时间晚 7 点放票 = 11:00 UTC（全年固定），所以前后 2 小时更密
+    - cron: '*/5 10-11 * * *'
+    - cron: '*/15 5-9,12-18 * * *'
+    - cron: '0 2,22 * * *'
+  workflow_dispatch:
+    inputs:
+      debug:
+        description: '保存调试信息（截图/网页/网络请求）'
+        default: 'true'
+      test_notify:
+        description: '先发一条测试微信通知'
+        default: 'false'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: borghese-monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Run monitor
+        env:
+          SCT_KEY: ${{ secrets.SCT_KEY }}
+          DEBUG: ${{ github.event.inputs.debug == 'true' && '1' || '0' }}
+          TEST_NOTIFY: ${{ github.event.inputs.test_notify == 'true' && '1' || '0' }}
+        run: node monitor.mjs
+
+      - name: Upload debug files
+        if: failure() || github.event.inputs.debug == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug
+          path: debug/
+          if-no-files-found: ignore
+
+      - name: Save state
+        if: success()
+        run: |
+          git config user.name "monitor-bot"
+          git config user.email "monitor-bot@users.noreply.github.com"
+          git add state.json
+          git diff --cached --quiet || (git commit -m "update state" && git push)

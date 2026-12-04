@@ -1,0 +1,7 @@
+{
+  "url": "https://portale.museiitaliani.it/b2c/buyTicketless/b3c4c0c6-a7b3-4e0b-a10a-113f5be44d51",
+  "dates": ["2027-04-27", "2027-04-28"],
+  "slotFrom": "09:00",
+  "slotTo": "23:59",
+  "notifyWhenDateOpens": true
+}
