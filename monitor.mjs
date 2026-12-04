@@ -125,6 +125,53 @@ async function checkDate(page, iso) {
   return out;
 }
 
+// ---------- 从首页一步步点进日历页 ----------
+async function hasCalendar(page) {
+  return page.evaluate((src) => new RegExp(src, 'i').test(document.body.innerText), MONTH_RE.source);
+}
+
+async function pageSnippet(page) {
+  const t = await page.evaluate(() => document.body.innerText);
+  return t.replace(/\s+/g, ' ').slice(0, 400);
+}
+
+async function clickFirst(locators, label) {
+  for (const loc of locators) {
+    const el = loc.first();
+    try {
+      if ((await el.count()) && (await el.isVisible())) {
+        await el.click({ timeout: 5000 });
+        log('点击：', label);
+        return true;
+      }
+    } catch (e) { /* 试下一个 */ }
+  }
+  return false;
+}
+
+async function goToCalendar(page) {
+  for (let step = 0; step < 6; step++) {
+    if (await hasCalendar(page)) { log('已到达日历页'); return; }
+    log(`步骤${step} 当前页面：`, page.url(), '|', await pageSnippet(page));
+    if (DEBUG) {
+      fs.mkdirSync('debug', { recursive: true });
+      await page.screenshot({ path: `debug/step${step}.png`, fullPage: true }).catch(() => {});
+    }
+    const clicked = await clickFirst([
+      page.getByText(/individual admission/i),
+      page.getByRole('button', { name: /^tickets?$/i }),
+      page.getByRole('link', { name: /^tickets?$/i }),
+      page.getByText(/^tickets?$/i),
+      page.getByRole('button', { name: /^(continue|next|select|choose)/i }),
+    ], `步骤${step}`);
+    if (!clicked) break;
+    await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
+    await sleep(2500);
+  }
+  if (await hasCalendar(page)) return;
+  throw new Error('没能进入日历页。当前页面：' + page.url() + ' | ' + (await pageSnippet(page)));
+}
+
 // ---------- 调试信息 ----------
 async function dump(page, net) {
   fs.mkdirSync('debug', { recursive: true });
@@ -154,8 +201,8 @@ async function main() {
   try {
     const resp = await page.goto(cfg.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
     if (resp && resp.status() >= 400) throw new Error(`页面返回 HTTP ${resp.status()}，可能被拦截`);
-    await page.waitForFunction((src) => new RegExp(src, 'i').test(document.body.innerText),
-      MONTH_RE.source, { timeout: 30000 });
+    await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
+    await goToCalendar(page);
     await sleep(1500);
 
     const prev = fs.existsSync(STATE_FILE) ? JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) : {};
