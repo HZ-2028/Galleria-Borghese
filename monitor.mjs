@@ -12,16 +12,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 
-// ---------- 微信通知（Server酱）----------
+// ---------- 微信通知（企业微信群机器人）----------
 async function notify(title, desp) {
-  const key = process.env.SCT_KEY;
-  if (!key) { log('未设置 SCT_KEY，仅打印：', title, desp); return; }
-  const r = await fetch(`https://sctapi.ftqq.com/${key}.send`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ title: title.slice(0, 30), desp }),
-  });
-  log('Server酱返回', r.status, (await r.text()).slice(0, 200));
+  const webhook = (process.env.WECOM_WEBHOOK || '').trim();
+  const content = `【${title}】\n\n${desp}`;
+  if (!webhook) { log('未设置 WECOM_WEBHOOK，仅打印：', content); return; }
+  try {
+    const r = await fetch(webhook, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ msgtype: 'text', text: { content: content.slice(0, 4096) } }),
+    });
+    const data = await r.json();
+    log('企业微信返回', r.status, JSON.stringify(data));
+  } catch (e) {
+    log('企业微信推送异常：', e.message);
+  }
 }
 
 // ---------- 日历操作 ----------
@@ -183,7 +189,7 @@ async function dump(page, net) {
 
 // ---------- 主流程 ----------
 async function main() {
-  if (process.env.TEST_NOTIFY === '1') await notify('博尔盖塞监控：测试通知', '收到这条说明 Server酱 配置成功。');
+  if (process.env.TEST_NOTIFY === '1') await notify('博尔盖塞监控', '收到这条说明企业微信推送配置成功。');
   if (process.env.CI) await sleep(Math.random() * 15000); // 随机错开几秒，别整点扎堆访问
 
   const browser = await chromium.launch({ headless: true });
@@ -224,7 +230,7 @@ async function main() {
     log('\n' + summary.join('\n'));
 
     if (alerts.length) {
-      await notify('博尔盖塞有票！', alerts.join('\n\n') + `\n\n[打开购票页](${cfg.url})`);
+      await notify('博尔盖塞有票！', alerts.join('\n\n') + `\n\n打开购票页：${cfg.url}`);
     }
     fs.writeFileSync(STATE_FILE, JSON.stringify(next, null, 2) + '\n');
     if (DEBUG) await dump(page, net);
