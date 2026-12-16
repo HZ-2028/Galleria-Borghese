@@ -12,7 +12,7 @@ on:
         description: '保存调试信息（截图/网页/网络请求）'
         default: 'true'
       test_notify:
-        description: '先发一条测试微信通知'
+        description: '先发一条测试企业微信通知'
         default: 'false'
 
 permissions:
@@ -40,7 +40,7 @@ jobs:
 
       - name: Run monitor
         env:
-          SCT_KEY: ${{ secrets.SCT_KEY }}
+          WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
           DEBUG: ${{ github.event.inputs.debug == 'true' && '1' || '0' }}
           TEST_NOTIFY: ${{ github.event.inputs.test_notify == 'true' && '1' || '0' }}
         run: node monitor.mjs
